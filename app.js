@@ -27,6 +27,22 @@ function esc(v){
   return String(v).replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m]));
 }
 function n(v){ return v===null || v===undefined ? '—' : v; }
+function roleCells(r){
+  return `<td>${n(r.cuartos_jugados)}</td><td>${n(r.cuartos_portera)}</td><td>${n(r.cuartos_campo)}</td><td>${n(r.cuartos_sin_posicion)}</td>`;
+}
+function roleLegend(rows){
+  const inferred=rows.some(r=>Number(r.cuartos_inferidos)>0);
+  return `<p class="muted role-legend">CJ: cuartos jugados · CP: portera · CC: campo · SP: sin posición identificada.${inferred?' El histórico incluye posiciones inferidas a partir de las paradas; pendientes de confirmar.':''} Las medias solo usan cuartos con posición asignada.</p>`;
+}
+function rivalForPlayer(g){
+  const isOwn = v => ['KUKULLAGA','KUKULLAGA ETXEBARRI 2017'].includes(String(v||'').trim().toUpperCase());
+  if(isOwn(g.equipo) && !isOwn(g.rival)) return g.rival;
+  if(isOwn(g.rival) && !isOwn(g.equipo)) return g.equipo;
+  return g.rival_kukullaga || '—';
+}
+const rankStyles=document.createElement('style');
+rankStyles.textContent=`.ranking-grid>div{min-width:0}.rank-table{min-width:0;width:100%;table-layout:auto;font-size:13px}.rank-table th,.rank-table td{padding:8px 5px;white-space:nowrap}.rank-table th:first-child,.rank-table td:first-child{width:1%;padding-right:3px;padding-left:8px;text-align:left}.rank-table th:nth-child(2),.rank-table td:nth-child(2){text-align:left;padding-left:4px;white-space:normal;overflow-wrap:normal;width:99%}.rank-table th:last-child,.rank-table td:last-child{padding-right:9px}.role-legend{font-size:12px;margin:10px 0 12px}.ranking-grid{grid-template-columns:repeat(2,minmax(0,1fr))}@media(max-width:1050px){.ranking-grid{grid-template-columns:1fr}}`;
+document.head.appendChild(rankStyles);
 function pct(v){ return v===null || v===undefined ? '—' : `${v}%`; }
 function fmtDate(v){
   if(!v) return '—';
@@ -170,7 +186,7 @@ async function showMatch(id){
   try{
     const [m,totals,detail,scoreDetail]=await Promise.all([
       query('v_partidos_resumen','*',[['eq','partido_id',id]]),
-      query('v_totales_jugadora_partido','*',[['eq','partido_id',id]]),
+      query('v_totales_jugadora_partido_posicion','*',[['eq','partido_id',id]]),
       query('v_estadisticas_partido_detalle','*',[['eq','partido_id',id]]),
       query('v_marcador_partido_detalle','*',[['eq','partido_id',id]])
     ]);
@@ -190,7 +206,7 @@ async function showMatch(id){
       ${renderQuarterBreakdown(scoreDetail)}
 
       <div class="section-title"><h3>Totales por jugadora</h3></div>
-      ${renderPlayerTotals(totals)}
+      ${roleLegend(totals)}${renderPlayerTotals(totals)}
 
       <div class="section-title"><h3>Detalle por cuarto</h3></div>
       ${renderDetail(detail)}
@@ -199,9 +215,9 @@ async function showMatch(id){
 }
 function renderPlayerTotals(rows){
   return `<div class="table-wrap"><table><thead><tr>
-    <th>Jugadora</th><th>Cuartos</th><th>Goles</th><th>Fallados</th><th>Lanz.</th><th>%</th><th>Robos</th><th>Pérdidas</th><th>Paradas</th>
+    <th>Jugadora</th><th>CJ</th><th>CP</th><th>CC</th><th>SP</th><th>Goles</th><th>Fallados</th><th>Lanz.</th><th>%</th><th>Robos</th><th>Pérdidas</th><th>Paradas</th>
   </tr></thead><tbody>${rows.map(r=>`<tr>
-    <td>${esc(r.jugadora)}</td><td>${n(r.cuartos_jugados)}</td><td>${n(r.goles)}</td><td>${n(r.tiros_fallados)}</td>
+    <td>${esc(r.jugadora)}</td>${roleCells(r)}<td>${n(r.goles)}</td><td>${n(r.tiros_fallados)}</td>
     <td>${n(r.lanzamientos)}</td><td>${pct(r.porcentaje_tiro)}</td><td>${n(r.rob)}</td><td>${n(r.perdidas)}</td><td>${n(r.par)}</td>
   </tr>`).join('')}</tbody></table></div>`;
 }
@@ -218,12 +234,12 @@ function renderDetail(rows){
 async function showPlayers(){
   currentPage='jugadoras'; setPageMeta('Jugadoras','Acumulados de todos los partidos cargados'); loading();
   try{
-    const rows=await query('v_totales_jugadora_general');
+    const rows=await query('v_totales_jugadora_general_posicion');
     rows.sort((a,b)=>a.jugadora.localeCompare(b.jugadora));
-    content.innerHTML=`<div class="table-wrap"><table><thead><tr>
-      <th>Jugadora</th><th>Partidos</th><th>Cuartos</th><th>Goles</th><th>Lanz.</th><th>% tiro</th><th>Robos</th><th>Pérdidas</th><th>Paradas</th>
+    content.innerHTML=`${roleLegend(rows)}<div class="table-wrap"><table><thead><tr>
+      <th>Jugadora</th><th>Partidos</th><th>CJ</th><th>CP</th><th>CC</th><th>SP</th><th>Goles</th><th>Lanz.</th><th>% tiro</th><th>Robos</th><th>Pérdidas</th><th>Paradas</th>
     </tr></thead><tbody>${rows.map(r=>`<tr class="clickable" onclick="showPlayer(${Number(r.jugadora_id)})">
-      <td>${esc(r.jugadora)}</td><td>${n(r.partidos_jugados)}</td><td>${n(r.cuartos_jugados)}</td><td>${n(r.goles)}</td>
+      <td>${esc(r.jugadora)}</td><td>${n(r.partidos_jugados)}</td>${roleCells(r)}<td>${n(r.goles)}</td>
       <td>${n(r.lanzamientos)}</td><td>${pct(r.porcentaje_tiro)}</td><td>${n(r.rob)}</td><td>${n(r.perdidas)}</td><td>${n(r.par)}</td>
     </tr>`).join('')}</tbody></table></div>`;
   }catch(e){fail(e)}
@@ -232,8 +248,8 @@ async function showPlayer(id){
   setPageMeta('Ficha de jugadora','Evolución partido a partido'); loading();
   try{
     const [general, games]=await Promise.all([
-      query('v_totales_jugadora_general','*',[['eq','jugadora_id',id]]),
-      query('v_totales_jugadora_partido','*',[['eq','jugadora_id',id]])
+      query('v_totales_jugadora_general_posicion','*',[['eq','jugadora_id',id]]),
+      query('v_totales_jugadora_partido_posicion','*',[['eq','jugadora_id',id]])
     ]);
     if(!general.length){content.innerHTML='<div class="card empty">Jugadora no encontrada.</div>';return}
     const r=general[0];
@@ -250,12 +266,20 @@ async function showPlayer(id){
         ${statCard('Pérdidas',n(r.perdidas))}
         ${statCard('Paradas',n(r.par))}
         ${statCard('Cuartos',n(r.cuartos_jugados))}
+        ${statCard('Cuartos de portera',n(r.cuartos_portera))}
+        ${statCard('Cuartos de campo',n(r.cuartos_campo))}
+        ${statCard('Sin posición',n(r.cuartos_sin_posicion))}
+        ${statCard('Paradas / CP',n(r.paradas_por_cuarto_portera))}
+        ${statCard('Goles / CC',n(r.goles_por_cuarto_campo))}
+        ${statCard('Lanzamientos / CC',n(r.lanzamientos_por_cuarto_campo))}
+        ${statCard('Robos / CC',n(r.robos_por_cuarto_campo))}
+        ${statCard('Pérdidas / CC',n(r.perdidas_por_cuarto_campo))}
       </div>
-      <div class="section-title"><h3>Partido a partido</h3></div>
+      ${roleLegend([r])}<div class="section-title"><h3>Partido a partido</h3></div>
       <div class="table-wrap"><table><thead><tr>
-        <th>Fecha</th><th>Rival</th><th>Cuartos</th><th>Goles</th><th>Fallados</th><th>Lanz.</th><th>%</th><th>Robos</th><th>Pérdidas</th>
+        <th>Fecha</th><th>Rival</th><th>CJ</th><th>CP</th><th>CC</th><th>SP</th><th>Goles</th><th>Fallados</th><th>Lanz.</th><th>%</th><th>Robos</th><th>Pérdidas</th>
       </tr></thead><tbody>${games.map(g=>`<tr class="clickable" onclick="showMatch(${Number(g.partido_id)})">
-        <td>${fmtDate(g.fecha)}</td><td>${esc(g.rival_kukullaga || g.rival)}</td><td>${n(g.cuartos_jugados)}</td><td>${n(g.goles)}</td>
+        <td>${fmtDate(g.fecha)}</td><td>${esc(rivalForPlayer(g))}</td>${roleCells(g)}<td>${n(g.goles)}</td>
         <td>${n(g.tiros_fallados)}</td><td>${n(g.lanzamientos)}</td><td>${pct(g.porcentaje_tiro)}</td>
         <td>${n(g.rob)}</td><td>${n(g.perdidas)}</td>
       </tr>`).join('')}</tbody></table></div>`;
@@ -264,23 +288,34 @@ async function showPlayer(id){
 async function showRankings(){
   currentPage='rankings'; setPageMeta('Rankings','Comparativas acumuladas'); loading();
   try{
-    const rows=await query('v_ranking_general');
-    content.innerHTML=`
-      <div class="two-col">
-        <div><div class="section-title"><h3>Máximas goleadoras</h3></div>${rankingTable(rows,'ranking_goles','goles','Goles')}</div>
-        <div><div class="section-title"><h3>Máximas lanzadoras</h3></div>${rankingTable(rows,'ranking_lanzamientos','lanzamientos','Lanzamientos')}</div>
-        <div><div class="section-title"><h3>Mejor % tiro</h3></div>${rankingTable(rows,'ranking_porcentaje_tiro','porcentaje_tiro','% tiro',true)}</div>
-        <div><div class="section-title"><h3>Más robos</h3></div>${rankingTable(rows,'ranking_robos','rob','Robos')}</div>
-        <div><div class="section-title"><h3>Menos pérdidas</h3></div>${rankingTable(rows,'ranking_menos_perdidas','perdidas','Pérdidas')}</div>
-        <div><div class="section-title"><h3>Más pérdidas</h3></div>${rankingTable(rows,'ranking_mas_perdidas','perdidas','Pérdidas')}</div>
+    const rows=await query('v_ranking_general_posicion');
+    const block=(title,html)=>`<div><div class="section-title"><h3>${title}</h3></div>${html}</div>`;
+    content.innerHTML=`${roleLegend(rows)}
+      <div class="two-col ranking-grid">
+        ${block('Máximas goleadoras',rankingTable(rows,'ranking_goles','goles','Goles',false,'goles_por_cuarto_campo','G/CC'))}
+        ${block('Máximas lanzadoras',rankingTable(rows,'ranking_lanzamientos','lanzamientos','Lanz.',false,'lanzamientos_por_cuarto_campo','L/CC'))}
+        ${block('Mejor % tiro',rankingTable(rows,'ranking_porcentaje_tiro','porcentaje_tiro','% tiro',true))}
+        ${block('Más robos',rankingTable(rows,'ranking_robos','rob','Robos',false,'robos_por_cuarto_campo','R/CC'))}
+        ${block('Menos pérdidas',rankingTable(rows,'ranking_menos_perdidas','perdidas','Pérdidas',false,'perdidas_por_cuarto_campo','P/CC'))}
+        ${block('Más pérdidas',rankingTable(rows,'ranking_mas_perdidas','perdidas','Pérdidas',false,'perdidas_por_cuarto_campo','P/CC'))}
+        ${block('Más paradas',rankingTable(rows.filter(r=>Number(r.cuartos_portera)>0 || Number(r.par)>0),'ranking_paradas','par','Paradas',false,'paradas_por_cuarto_portera','PAR/CP'))}
+        ${block('Mejor media de paradas por cuarto',averageRanking(rows,'paradas_por_cuarto_portera','PAR/CP'))}
+        ${block('Mejor media de goles por cuarto de campo',averageRanking(rows,'goles_por_cuarto_campo','G/CC'))}
       </div>`;
   }catch(e){fail(e)}
 }
-function rankingTable(rows,rankKey,valueKey,label,isPct=false){
+function rankingTable(rows,rankKey,valueKey,label,isPct=false,avgKey=null,avgLabel=''){
   const sorted=[...rows].sort((a,b)=>(a[rankKey]??999)-(b[rankKey]??999)||a.jugadora.localeCompare(b.jugadora));
-  return `<div class="table-wrap"><table><thead><tr><th>#</th><th>Jugadora</th><th>${label}</th></tr></thead><tbody>
-  ${sorted.map(r=>`<tr><td class="rank-number">${n(r[rankKey])}</td><td>${esc(r.jugadora)}</td><td>${isPct?pct(r[valueKey]):n(r[valueKey])}</td></tr>`).join('')}
+  if(!sorted.length) return '<div class="card empty">Sin datos suficientes.</div>';
+  return `<div class="table-wrap"><table class="rank-table"><thead><tr><th>#</th><th>Jugadora</th><th>CJ</th><th>CP</th><th>CC</th><th>SP</th><th>${label}</th>${avgKey?`<th>${avgLabel}</th>`:''}</tr></thead><tbody>
+  ${sorted.map(r=>`<tr><td class="rank-number">${n(r[rankKey])}</td><td>${esc(r.jugadora)}</td>${roleCells(r)}<td>${isPct?pct(r[valueKey]):n(r[valueKey])}</td>${avgKey?`<td>${n(r[avgKey])}</td>`:''}</tr>`).join('')}
   </tbody></table></div>`;
+}
+function averageRanking(rows,key,label){
+  const sorted=rows.filter(r=>r[key]!==null&&r[key]!==undefined).sort((a,b)=>Number(b[key])-Number(a[key])||a.jugadora.localeCompare(b.jugadora));
+  let rank=0, previous=null;
+  const ranked=sorted.map(r=>{const value=Number(r[key]);if(previous===null||value!==previous)rank++;previous=value;return {...r,rank_media:rank};});
+  return rankingTable(ranked,'rank_media',key,label);
 }
 async function route(page){
   document.querySelectorAll('.nav-btn').forEach(b=>b.classList.toggle('active',b.dataset.page===page));
