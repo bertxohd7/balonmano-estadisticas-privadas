@@ -9,6 +9,29 @@ const pageTitle = document.getElementById('pageTitle');
 const pageSubtitle = document.getElementById('pageSubtitle');
 let sb = null;
 let currentPage = 'dashboard';
+let visitUserId = null;
+let visitRequestInProgress = false;
+
+// Supabase decide si han transcurrido 30 minutos desde la última visita.
+// No se registran páginas individuales ni renovaciones de token.
+async function recordAppVisit(){
+  if(!sb || !visitUserId || document.visibilityState !== 'visible' || visitRequestInProgress) return;
+  visitRequestInProgress = true;
+  try {
+    const {error} = await sb.rpc('registrar_visita_estadisticas');
+    if(error) console.warn('No se pudo registrar la visita:', error.message);
+  } catch(error) {
+    console.warn('No se pudo registrar la visita:', error);
+  } finally {
+    visitRequestInProgress = false;
+  }
+}
+document.addEventListener('visibilitychange', ()=>{
+  if(document.visibilityState === 'visible') void recordAppVisit();
+});
+window.addEventListener('pageshow', event=>{
+  if(event.persisted) void recordAppVisit();
+});
 
 function configured(){
   return cfg.SUPABASE_URL && cfg.SUPABASE_KEY &&
@@ -326,10 +349,16 @@ async function route(page){
 }
 async function setSessionUI(session){
   if(session){
+    const newUser = visitUserId !== session.user.id;
+    visitUserId = session.user.id;
     loginView.classList.add('hidden'); appView.classList.remove('hidden');
     document.getElementById('userEmail').textContent=session.user.email||'';
-    await route(currentPage);
+    if(newUser){
+      void recordAppVisit();
+      await route(currentPage);
+    }
   }else{
+    visitUserId = null;
     appView.classList.add('hidden'); loginView.classList.remove('hidden');
   }
 }
@@ -352,5 +381,8 @@ document.getElementById('logoutBtn').addEventListener('click',()=>sb.auth.signOu
   }
   const {data:{session}}=await sb.auth.getSession();
   await setSessionUI(session);
-  sb.auth.onAuthStateChange((_event,session)=>setSessionUI(session));
+  sb.auth.onAuthStateChange((_event,session)=>{
+    // Evitar llamadas asíncronas a Supabase dentro del callback de Auth.
+    setTimeout(()=>{ void setSessionUI(session); },0);
+  });
 })();
